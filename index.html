@@ -4,13 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Road Gun</title>
+  <link rel="icon" href="data:,">
   <style>
     html, body {
       margin: 0;
       height: 100%;
       overflow: hidden;
-      background: #111;
+      background: #0b0f14;
       font-family: Arial, sans-serif;
+    }
+
+    canvas {
+      display: block;
     }
 
     #hud, #crosshair, #message, #flash {
@@ -25,10 +30,11 @@
       color: #fff;
       background: rgba(0, 0, 0, 0.35);
       padding: 10px 12px;
-      border-radius: 10px;
+      border-radius: 12px;
       line-height: 1.45;
       font-size: 14px;
-      backdrop-filter: blur(4px);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
     }
 
     #crosshair {
@@ -44,8 +50,8 @@
     #crosshair::after {
       content: "";
       position: absolute;
-      background: rgba(255, 255, 255, 0.95);
-      box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
     }
 
     #crosshair::before {
@@ -72,22 +78,28 @@
       line-height: 1.5;
       padding: 16px 22px;
       border-radius: 14px;
-      background: rgba(0, 0, 0, 0.45);
+      background: rgba(0, 0, 0, 0.4);
       z-index: 12;
       white-space: pre-line;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
     }
 
     #flash {
       inset: 0;
       background: rgba(255, 255, 255, 0);
       z-index: 13;
-      transition: background 0.06s linear;
-    }
-
-    canvas {
-      display: block;
+      transition: background 0.05s linear;
     }
   </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
 </head>
 <body>
   <div id="hud">
@@ -98,15 +110,15 @@
   </div>
 
   <div id="crosshair"></div>
-  <div id="message">Кликни в окно.
+  <div id="message">Кликни в окно
 A / D — движение
 Мышь — прицел
 ЛКМ — выстрел</div>
   <div id="flash"></div>
 
   <script type="module">
-    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-    import { FBXLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/FBXLoader.js';
+    import * as THREE from 'three';
+    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
     const scoreEl = document.getElementById('score');
     const healthEl = document.getElementById('health');
@@ -118,101 +130,248 @@ A / D — движение
     const ROAD_LENGTH = 6000;
     const ROAD_WIDTH = 10;
 
-    // Подкрути это, если твой gun.fbx стоит криво в руках
-    const GUN_OFFSET = new THREE.Vector3(0.34, -0.28, -0.58);
+    const GUN_OFFSET = new THREE.Vector3(0.34, -0.30, -0.56);
     const GUN_MODEL_OFFSET = new THREE.Vector3(0.08, -0.12, 0.00);
     const GUN_ROTATION = new THREE.Euler(0.02, Math.PI, 0.00);
     const GUN_TEXTURE_FLIP_Y = true;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x8ab8ff);
-    scene.fog = new THREE.Fog(0x8ab8ff, 35, 230);
+    renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 500);
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0xa9c3e8, 45, 270);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.03, 600);
     camera.rotation.order = 'YXZ';
     camera.position.set(0, 1.65, 0);
     scene.add(camera);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x5c6b70, 1.4);
+    const hemi = new THREE.HemisphereLight(0xdfeeff, 0x5b6d46, 1.25);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xffffff, 1.1);
-    sun.position.set(10, 18, 12);
+    const sunDirection = new THREE.Vector3(0.45, 0.72, 0.15).normalize();
+
+    const sun = new THREE.DirectionalLight(0xfff1d3, 2.2);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.near = 0.1;
-    sun.shadow.camera.far = 80;
-    sun.shadow.camera.left = -20;
-    sun.shadow.camera.right = 20;
-    sun.shadow.camera.top = 20;
-    sun.shadow.camera.bottom = -20;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 130;
+    sun.shadow.camera.left = -24;
+    sun.shadow.camera.right = 24;
+    sun.shadow.camera.top = 24;
+    sun.shadow.camera.bottom = -24;
     scene.add(sun);
+    scene.add(sun.target);
 
-    function createRoadTexture() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 1024;
-      const ctx = canvas.getContext('2d');
+    function createSky() {
+      const geometry = new THREE.SphereGeometry(420, 48, 32);
+      const material = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          uTopColor: { value: new THREE.Color(0x2d5ea8) },
+          uHorizonColor: { value: new THREE.Color(0xa8cffd) },
+          uGroundColor: { value: new THREE.Color(0xd4c4a3) },
+          uSunDirection: { value: sunDirection.clone() }
+        },
+        vertexShader: `
+          varying vec3 vWorldDir;
+          void main() {
+            vec4 worldPos = modelMatrix * vec4(position, 1.0);
+            vWorldDir = normalize(worldPos.xyz - cameraPosition);
+            gl_Position = projectionMatrix * viewMatrix * worldPos;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uTopColor;
+          uniform vec3 uHorizonColor;
+          uniform vec3 uGroundColor;
+          uniform vec3 uSunDirection;
+          varying vec3 vWorldDir;
 
-      ctx.fillStyle = '#2d3136';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+          void main() {
+            vec3 dir = normalize(vWorldDir);
+            float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
 
-      for (let i = 0; i < 9000; i++) {
-        const shade = 45 + Math.floor(Math.random() * 25);
-        ctx.fillStyle = `rgb(${shade}, ${shade}, ${shade})`;
-        const x = Math.random() * canvas.width;
-        const y = Math.random() * canvas.height;
-        const s = Math.random() * 2;
-        ctx.fillRect(x, y, s, s);
-      }
+            vec3 col = mix(uGroundColor, uHorizonColor, smoothstep(0.02, 0.42, h));
+            col = mix(col, uTopColor, smoothstep(0.28, 1.0, h));
 
-      ctx.fillStyle = '#f4f4f4';
-      ctx.fillRect(24, 0, 6, canvas.height);
-      ctx.fillRect(canvas.width - 30, 0, 6, canvas.height);
+            float sunDot = max(dot(dir, normalize(uSunDirection)), 0.0);
+            col += vec3(1.0, 0.88, 0.65) * pow(sunDot, 900.0) * 1.8;
+            col += vec3(1.0, 0.62, 0.30) * pow(sunDot, 42.0) * 0.22;
 
-      ctx.fillStyle = '#f3d64e';
-      for (let y = 30; y < canvas.height; y += 128) {
-        ctx.fillRect(canvas.width / 2 - 6, y, 12, 72);
-      }
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
 
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.wrapS = THREE.RepeatWrapping;
-      texture.wrapT = THREE.RepeatWrapping;
-      texture.repeat.set(1, 28);
-      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      return texture;
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    const sky = createSky();
+
+    function addProceduralRoadShader(material) {
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = { value: 0 };
+        material.userData.shader = shader;
+
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <common>',
+          `#include <common>
+          varying vec2 vRoadUv;`
+        );
+
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vRoadUv = uv;`
+        );
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uTime;
+          varying vec2 vRoadUv;
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+              u.y
+            );
+          }
+
+          float lineMask(float x, float center, float width) {
+            return 1.0 - smoothstep(width, width + 0.0035, abs(x - center));
+          }`
+        );
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'vec4 diffuseColor = vec4( diffuse, opacity );',
+          `vec4 diffuseColor = vec4( diffuse, opacity );
+
+          float grain = noise(vec2(vRoadUv.x * 80.0, vRoadUv.y * 1900.0));
+          diffuseColor.rgb += (grain - 0.5) * 0.10;
+
+          float side = lineMask(vRoadUv.x, 0.055, 0.006) + lineMask(vRoadUv.x, 0.945, 0.006);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93), clamp(side, 0.0, 1.0));
+
+          float dash = step(0.36, fract(vRoadUv.y * 28.0)) * lineMask(vRoadUv.x, 0.5, 0.012);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.79, 0.24), dash);
+
+          float tire =
+            exp(-pow((vRoadUv.x - 0.34) * 9.5, 2.0)) * 0.045 +
+            exp(-pow((vRoadUv.x - 0.66) * 9.5, 2.0)) * 0.045;
+          diffuseColor.rgb -= tire;
+
+          float oil = smoothstep(0.12, 0.0, abs(vRoadUv.x - 0.5))
+            * (0.5 + 0.5 * sin(vRoadUv.y * 1700.0 + uTime * 2.5)) * 0.02;
+          diffuseColor.rgb += vec3(0.01, 0.015, 0.02) * oil;
+
+          float edgeFade = smoothstep(0.0, 0.06, vRoadUv.x) * smoothstep(0.0, 0.06, 1.0 - vRoadUv.x);
+          diffuseColor.rgb *= mix(0.82, 1.0, edgeFade);`
+        );
+      };
+
+      material.needsUpdate = true;
+    }
+
+    function addGrassShader(material) {
+      material.onBeforeCompile = (shader) => {
+        material.userData.shader = shader;
+
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <common>',
+          `#include <common>
+          varying vec2 vGroundUv;`
+        );
+
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vGroundUv = uv;`
+        );
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <common>',
+          `#include <common>
+          varying vec2 vGroundUv;
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+              u.y
+            );
+          }`
+        );
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'vec4 diffuseColor = vec4( diffuse, opacity );',
+          `vec4 diffuseColor = vec4( diffuse, opacity );
+
+          float blades = noise(vGroundUv * vec2(90.0, 1400.0));
+          float patches = noise(vGroundUv * vec2(10.0, 120.0));
+          diffuseColor.rgb *= mix(vec3(0.84, 0.95, 0.82), vec3(1.06, 1.03, 0.92), blades);
+          diffuseColor.rgb += (patches - 0.5) * vec3(0.10, 0.06, 0.02);`
+        );
+      };
+
+      material.needsUpdate = true;
     }
 
     function buildWorld() {
       const groundMat = new THREE.MeshStandardMaterial({
-        color: 0x5f7b3a,
-        roughness: 1
+        color: 0x667f3b,
+        roughness: 1.0
       });
+      addGrassShader(groundMat);
 
       const ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(220, ROAD_LENGTH),
+        new THREE.PlaneGeometry(240, ROAD_LENGTH, 1, 1),
         groundMat
       );
       ground.rotation.x = -Math.PI / 2;
-      ground.position.set(0, -0.03, -ROAD_LENGTH / 2);
+      ground.position.set(0, -0.05, -ROAD_LENGTH / 2);
       ground.receiveShadow = true;
       scene.add(ground);
 
+      const roadMat = new THREE.MeshStandardMaterial({
+        color: 0x2b3035,
+        roughness: 0.97,
+        metalness: 0.02
+      });
+      addProceduralRoadShader(roadMat);
+
       const road = new THREE.Mesh(
-        new THREE.PlaneGeometry(ROAD_WIDTH, ROAD_LENGTH),
-        new THREE.MeshStandardMaterial({
-          map: createRoadTexture(),
-          roughness: 0.95
-        })
+        new THREE.PlaneGeometry(ROAD_WIDTH, ROAD_LENGTH, 1, 1),
+        roadMat
       );
       road.rotation.x = -Math.PI / 2;
       road.position.set(0, 0, -ROAD_LENGTH / 2);
@@ -220,12 +379,12 @@ A / D — движение
       scene.add(road);
 
       const shoulderMat = new THREE.MeshStandardMaterial({
-        color: 0x888888,
+        color: 0x8d8f90,
         roughness: 0.95
       });
 
       const leftShoulder = new THREE.Mesh(
-        new THREE.BoxGeometry(1.2, 0.02, ROAD_LENGTH),
+        new THREE.BoxGeometry(1.2, 0.03, ROAD_LENGTH),
         shoulderMat
       );
       leftShoulder.position.set(-ROAD_WIDTH / 2 - 0.7, 0.01, -ROAD_LENGTH / 2);
@@ -236,42 +395,36 @@ A / D — движение
       rightShoulder.position.x = ROAD_WIDTH / 2 + 0.7;
       scene.add(rightShoulder);
 
-      const railMat = new THREE.MeshStandardMaterial({
-        color: 0xcfd4da,
-        roughness: 0.8,
-        metalness: 0.2
+      const railMat = new THREE.MeshPhysicalMaterial({
+        color: 0xd5dbe0,
+        roughness: 0.35,
+        metalness: 0.8,
+        clearcoat: 0.3
       });
 
       const leftRail = new THREE.Mesh(
-        new THREE.BoxGeometry(0.15, 0.35, ROAD_LENGTH),
+        new THREE.BoxGeometry(0.16, 0.35, ROAD_LENGTH),
         railMat
       );
-      leftRail.position.set(-ROAD_WIDTH / 2 - 1.3, 0.25, -ROAD_LENGTH / 2);
+      leftRail.position.set(-ROAD_WIDTH / 2 - 1.3, 0.27, -ROAD_LENGTH / 2);
+      leftRail.castShadow = true;
       scene.add(leftRail);
 
       const rightRail = leftRail.clone();
       rightRail.position.x = ROAD_WIDTH / 2 + 1.3;
       scene.add(rightRail);
 
-      const postMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-      const redReflectorMat = new THREE.MeshStandardMaterial({
-        color: 0xff6a3d,
-        emissive: 0x331000
-      });
-      const yellowReflectorMat = new THREE.MeshStandardMaterial({
-        color: 0xffd64a,
-        emissive: 0x332800
-      });
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xf1f1f1, roughness: 0.9 });
+      const redReflectorMat = new THREE.MeshStandardMaterial({ color: 0xff6b40, emissive: 0x361100, emissiveIntensity: 0.8 });
+      const yellowReflectorMat = new THREE.MeshStandardMaterial({ color: 0xffd24d, emissive: 0x3b2e05, emissiveIntensity: 0.7 });
 
       for (let z = -10; z > -ROAD_LENGTH + 10; z -= 20) {
         for (const side of [-1, 1]) {
           const x = side * (ROAD_WIDTH / 2 + 1.3);
 
-          const post = new THREE.Mesh(
-            new THREE.BoxGeometry(0.12, 0.9, 0.12),
-            postMat
-          );
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.12), postMat);
           post.position.set(x, 0.45, z);
+          post.castShadow = true;
           scene.add(post);
 
           const reflector = new THREE.Mesh(
@@ -283,28 +436,53 @@ A / D — движение
         }
       }
 
-      const blockMat = new THREE.MeshStandardMaterial({
-        color: 0x8e99a3,
-        roughness: 1
-      });
+      const buildingMats = [
+        new THREE.MeshStandardMaterial({ color: 0x7e8794, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ color: 0x919aa4, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ color: 0x6e7883, roughness: 1 })
+      ];
 
-      for (let z = -40; z > -ROAD_LENGTH + 40; z -= 70) {
+      for (let z = -40; z > -ROAD_LENGTH + 40; z -= 60) {
         for (const side of [-1, 1]) {
-          const w = 3 + Math.random() * 4;
-          const h = 2 + Math.random() * 8;
-          const d = 4 + Math.random() * 8;
+          const w = 4 + Math.random() * 7;
+          const h = 3 + Math.random() * 12;
+          const d = 5 + Math.random() * 12;
 
           const block = new THREE.Mesh(
             new THREE.BoxGeometry(w, h, d),
-            blockMat
+            buildingMats[Math.floor(Math.random() * buildingMats.length)]
           );
           block.position.set(
-            side * (14 + Math.random() * 10),
+            side * (15 + Math.random() * 14),
             h / 2 - 0.03,
-            z + Math.random() * 14
+            z + Math.random() * 12
           );
+          block.castShadow = true;
           block.receiveShadow = true;
           scene.add(block);
+        }
+      }
+
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x44484d, roughness: 0.8, metalness: 0.2 });
+      const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff2ce, emissive: 0xffe1a2, emissiveIntensity: 1.2 });
+
+      for (let z = -30; z > -ROAD_LENGTH + 30; z -= 90) {
+        for (const side of [-1, 1]) {
+          const x = side * 8.5;
+
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.8, 10), poleMat);
+          pole.position.set(x, 2.9, z);
+          pole.castShadow = true;
+          scene.add(pole);
+
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.08), poleMat);
+          arm.position.set(x - side * 0.55, 5.65, z);
+          arm.castShadow = true;
+          scene.add(arm);
+
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.28), lampMat);
+          lamp.position.set(x - side * 1.05, 5.55, z);
+          scene.add(lamp);
         }
       }
     }
@@ -319,25 +497,26 @@ A / D — движение
       alive: true
     };
 
-    const keys = {
-      left: false,
-      right: false
-    };
-
+    const keys = { left: false, right: false };
     let aimYaw = 0;
     let aimPitch = -0.03;
     let recoil = 0;
     let shootCooldown = 0;
-    let flashTimer = 0;
+    let muzzleTime = 0;
+    let flashTimeoutId = 0;
 
     const gunPivot = new THREE.Group();
     gunPivot.position.copy(GUN_OFFSET);
     camera.add(gunPivot);
 
+    const muzzleLight = new THREE.PointLight(0xffd29a, 0, 4.5, 2.2);
+    muzzleLight.position.set(0.02, -0.02, -0.95);
+    gunPivot.add(muzzleLight);
+
     function setFlash(color, duration = 60) {
       flashEl.style.background = color;
-      clearTimeout(flashTimer);
-      flashTimer = setTimeout(() => {
+      clearTimeout(flashTimeoutId);
+      flashTimeoutId = setTimeout(() => {
         flashEl.style.background = 'rgba(255,255,255,0)';
       }, duration);
     }
@@ -345,23 +524,24 @@ A / D — движение
     function createFallbackGun() {
       const group = new THREE.Group();
 
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color: 0x232323,
-        roughness: 0.65,
-        metalness: 0.3
+      const bodyMat = new THREE.MeshPhysicalMaterial({
+        color: 0x21252b,
+        roughness: 0.5,
+        metalness: 0.55,
+        clearcoat: 0.2
       });
 
-      const accentMat = new THREE.MeshStandardMaterial({
-        color: 0x111111,
-        roughness: 0.45,
-        metalness: 0.5
+      const accentMat = new THREE.MeshPhysicalMaterial({
+        color: 0x111317,
+        roughness: 0.35,
+        metalness: 0.75
       });
 
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.55), bodyMat);
       body.position.z = -0.12;
       group.add(body);
 
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 10), accentMat);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 12), accentMat);
       barrel.rotation.x = Math.PI / 2;
       barrel.position.set(0, 0.01, -0.42);
       group.add(barrel);
@@ -398,7 +578,7 @@ A / D — движение
 
       const gunMaterial = new THREE.MeshStandardMaterial({
         color: 0xffffff,
-        roughness: 0.6,
+        roughness: 0.55,
         metalness: 0.25
       });
 
@@ -434,8 +614,8 @@ A / D — движение
           const maxAxis = Math.max(size.x, size.y, size.z) || 1;
           object.scale.setScalar(0.55 / maxAxis);
 
-          const box = new THREE.Box3().setFromObject(object);
-          const center = box.getCenter(new THREE.Vector3());
+          const centeredBox = new THREE.Box3().setFromObject(object);
+          const center = centeredBox.getCenter(new THREE.Vector3());
 
           object.position.set(-center.x, -center.y, -center.z);
           object.position.add(GUN_MODEL_OFFSET);
@@ -454,39 +634,100 @@ A / D — движение
 
     loadGun();
 
-    const targetGeo = new THREE.BoxGeometry(0.9, 1.8, 0.9);
-    const targetMat = new THREE.MeshStandardMaterial({
-      color: 0xd63b3b,
-      emissive: 0x330404,
-      roughness: 0.55,
-      metalness: 0.15
+    const targetBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x5b1212,
+      roughness: 0.7,
+      metalness: 0.08
     });
+
+    const targetArmorMat = new THREE.MeshStandardMaterial({
+      color: 0x2c3139,
+      roughness: 0.45,
+      metalness: 0.4
+    });
+
+    const targetEyeMat = new THREE.MeshStandardMaterial({
+      color: 0xff6a3c,
+      emissive: 0xff3a12,
+      emissiveIntensity: 1.6,
+      roughness: 0.2
+    });
+
+    function createTarget(lane, z) {
+      const group = new THREE.Group();
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.9, 0.38), targetBodyMat);
+      torso.position.y = 1.22;
+      group.add(torso);
+
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.42, 0.42), targetArmorMat);
+      chest.position.set(0, 1.26, 0.08);
+      group.add(chest);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 18), targetArmorMat);
+      head.position.y = 1.88;
+      head.name = 'head';
+      group.add(head);
+
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.02), targetEyeMat);
+      eyeL.position.set(-0.06, 1.9, 0.2);
+      group.add(eyeL);
+
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.06;
+      group.add(eyeR);
+
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.78, 0.18), targetArmorMat);
+      leftArm.position.set(-0.5, 1.18, 0.0);
+      group.add(leftArm);
+
+      const rightArm = leftArm.clone();
+      rightArm.position.x = 0.5;
+      group.add(rightArm);
+
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.86, 0.22), targetArmorMat);
+      leftLeg.position.set(-0.16, 0.43, 0.0);
+      group.add(leftLeg);
+
+      const rightLeg = leftLeg.clone();
+      rightLeg.position.x = 0.16;
+      group.add(rightLeg);
+
+      group.position.set(lane, 0, z);
+      group.userData.baseX = lane;
+      group.userData.phase = Math.random() * Math.PI * 2;
+      group.userData.leftArm = leftArm;
+      group.userData.rightArm = rightArm;
+      group.userData.head = head;
+
+      group.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          obj.userData.targetRoot = group;
+        }
+      });
+
+      scene.add(group);
+      return group;
+    }
 
     const lanes = [-3.2, 0, 3.2];
     const targets = [];
     let nextSpawnZ = -40;
 
     function spawnTargetsAhead() {
-      while (nextSpawnZ > player.z - 220) {
-        const waveSize = Math.random() < 0.25 ? 2 : 1;
+      while (nextSpawnZ > player.z - 230) {
+        const waveSize = Math.random() < 0.24 ? 2 : 1;
         const freeLanes = [...lanes];
 
         for (let i = 0; i < waveSize; i++) {
-          const laneIndex = Math.floor(Math.random() * freeLanes.length);
-          const lane = freeLanes.splice(laneIndex, 1)[0];
-
-          const target = new THREE.Mesh(targetGeo, targetMat);
-          target.position.set(
+          const idx = Math.floor(Math.random() * freeLanes.length);
+          const lane = freeLanes.splice(idx, 1)[0];
+          targets.push(createTarget(
             lane,
-            0.9,
-            nextSpawnZ + THREE.MathUtils.randFloatSpread(2.5)
-          );
-          target.castShadow = true;
-          target.receiveShadow = true;
-          target.userData.baseX = lane;
-          target.userData.phase = Math.random() * Math.PI * 2;
-          scene.add(target);
-          targets.push(target);
+            nextSpawnZ + THREE.MathUtils.randFloatSpread(2.2)
+          ));
         }
 
         nextSpawnZ -= THREE.MathUtils.randFloat(18, 28);
@@ -502,12 +743,10 @@ A / D — движение
     }
 
     function takeDamage() {
-      if (!player.alive) {
-        return;
-      }
+      if (!player.alive) return;
 
       player.health -= 1;
-      setFlash('rgba(255,0,0,0.18)', 120);
+      setFlash('rgba(255,0,0,0.16)', 110);
 
       if (player.health <= 0) {
         endGame(false);
@@ -517,10 +756,16 @@ A / D — движение
     function updateTargets(time) {
       for (let i = targets.length - 1; i >= 0; i--) {
         const target = targets[i];
-        const sway = Math.sin(time * 2.2 + target.userData.phase) * 0.45;
+        const sway = Math.sin(time * 2.2 + target.userData.phase) * 0.52;
+        const stride = Math.sin(time * 7.0 + target.userData.phase) * 0.35;
 
         target.position.x = target.userData.baseX + sway;
-        target.rotation.y = sway * 0.25;
+        target.position.y = Math.abs(Math.sin(time * 3.5 + target.userData.phase)) * 0.03;
+        target.rotation.y = sway * 0.22;
+
+        target.userData.leftArm.rotation.x = stride;
+        target.userData.rightArm.rotation.x = -stride;
+        target.userData.head.rotation.y = Math.sin(time * 1.5 + target.userData.phase) * 0.25;
 
         if (player.z <= target.position.z + 1.4) {
           if (Math.abs(player.x - target.position.x) < 1.15) {
@@ -534,34 +779,40 @@ A / D — движение
     const raycaster = new THREE.Raycaster();
 
     function shoot() {
-      if (!player.alive || shootCooldown > 0) {
-        return;
-      }
+      if (!player.alive || shootCooldown > 0) return;
 
-      shootCooldown = 0.14;
+      shootCooldown = 0.13;
       recoil = 1;
-      setFlash('rgba(255,255,255,0.10)', 45);
+      muzzleTime = 0.045;
+      muzzleLight.intensity = 14;
+      setFlash('rgba(255,255,255,0.08)', 45);
 
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-      const hits = raycaster.intersectObjects(targets, false);
+      const hits = raycaster.intersectObjects(targets, true);
 
       if (hits.length > 0) {
-        player.score += 100;
-        removeTarget(hits[0].object);
+        const hit = hits[0].object;
+        const root = hit.userData.targetRoot;
+        if (root) {
+          player.score += hit.name === 'head' ? 150 : 100;
+          removeTarget(root);
+        }
       }
     }
 
     function updateGun(delta, time, strafe) {
-      recoil = Math.max(0, recoil - delta * 8);
+      recoil = Math.max(0, recoil - delta * 8.2);
+      muzzleTime = Math.max(0, muzzleTime - delta);
+      muzzleLight.intensity = muzzleTime > 0 ? 14 * (muzzleTime / 0.045) : 0;
 
-      const bob = Math.sin(time * 10) * 0.01;
+      const bob = Math.sin(time * 9.5) * 0.01;
       gunPivot.position.x = GUN_OFFSET.x + strafe * 0.04;
       gunPivot.position.y = GUN_OFFSET.y + bob - recoil * 0.03;
       gunPivot.position.z = GUN_OFFSET.z + recoil * 0.09;
 
       gunPivot.rotation.x = -0.03 + recoil * 0.08;
       gunPivot.rotation.y = 0.05;
-      gunPivot.rotation.z = -strafe * 0.04 + Math.sin(time * 6) * 0.01;
+      gunPivot.rotation.z = -strafe * 0.04 + Math.sin(time * 6.0) * 0.01;
     }
 
     function updateHud() {
@@ -571,9 +822,7 @@ A / D — движение
     }
 
     function endGame(finished) {
-      if (!player.alive) {
-        return;
-      }
+      if (!player.alive) return;
 
       player.alive = false;
 
@@ -587,32 +836,20 @@ A / D — движение
     }
 
     window.addEventListener('keydown', (event) => {
-      if (event.code === 'KeyA') {
-        keys.left = true;
-      }
-      if (event.code === 'KeyD') {
-        keys.right = true;
-      }
-      if (!player.alive && event.code === 'KeyR') {
-        location.reload();
-      }
+      if (event.code === 'KeyA') keys.left = true;
+      if (event.code === 'KeyD') keys.right = true;
+      if (!player.alive && event.code === 'KeyR') location.reload();
     });
 
     window.addEventListener('keyup', (event) => {
-      if (event.code === 'KeyA') {
-        keys.left = false;
-      }
-      if (event.code === 'KeyD') {
-        keys.right = false;
-      }
+      if (event.code === 'KeyA') keys.left = false;
+      if (event.code === 'KeyD') keys.right = false;
     });
 
     document.addEventListener('mousemove', (event) => {
-      if (document.pointerLockElement !== renderer.domElement || !player.alive) {
-        return;
-      }
+      if (document.pointerLockElement !== renderer.domElement || !player.alive) return;
 
-      aimYaw = THREE.MathUtils.clamp(aimYaw - event.movementX * 0.0025, -0.7, 0.7);
+      aimYaw = THREE.MathUtils.clamp(aimYaw - event.movementX * 0.0025, -0.75, 0.75);
       aimPitch = THREE.MathUtils.clamp(aimPitch - event.movementY * 0.002, -0.45, 0.35);
     });
 
@@ -634,15 +871,13 @@ A / D — движение
     });
 
     document.addEventListener('pointerlockchange', () => {
-      if (!player.alive) {
-        return;
-      }
+      if (!player.alive) return;
 
       const locked = document.pointerLockElement === renderer.domElement;
       messageEl.style.display = locked ? 'none' : 'block';
 
       if (!locked) {
-        messageEl.textContent = 'Кликни в окно.\nA / D — движение\nМышь — прицел\nЛКМ — выстрел';
+        messageEl.textContent = 'Кликни в окно\nA / D — движение\nМышь — прицел\nЛКМ — выстрел';
       }
     });
 
@@ -665,19 +900,45 @@ A / D — движение
         const strafe = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
 
         player.z -= speed * delta;
-        player.x += strafe * 7 * delta;
+        player.x += strafe * 7.2 * delta;
         player.x = THREE.MathUtils.clamp(player.x, -4.15, 4.15);
 
-        camera.position.set(player.x, 1.65, player.z);
+        const headBob = Math.sin(time * 9.5) * 0.028;
+        camera.position.set(player.x, 1.65 + headBob, player.z);
         camera.rotation.y = aimYaw;
-        camera.rotation.x = aimPitch;
+        camera.rotation.x = aimPitch + headBob * 0.03;
+
+        sky.position.copy(camera.position);
+
+        sun.position.set(30, 46, player.z + 18);
+        sun.target.position.set(0, 0, player.z - 90);
+        sun.target.updateMatrixWorld();
 
         shootCooldown = Math.max(0, shootCooldown - delta);
+
+        if (scene.children) {
+          // пусто, просто чтобы структура осталась чистой
+        }
 
         spawnTargetsAhead();
         updateTargets(time);
         updateGun(delta, time, strafe);
         updateHud();
+
+        if (scene.fog) {
+          scene.fog.near = 45;
+          scene.fog.far = 270;
+        }
+
+        if (sky.material.uniforms) {
+          sky.material.uniforms.uSunDirection.value.copy(sunDirection);
+        }
+
+        scene.traverse((obj) => {
+          if (obj.material && obj.material.userData && obj.material.userData.shader && obj.material.userData.shader.uniforms.uTime) {
+            obj.material.userData.shader.uniforms.uTime.value = time;
+          }
+        });
 
         if (-player.z >= ROAD_LENGTH - 80) {
           endGame(true);
